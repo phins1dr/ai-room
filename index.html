@@ -440,17 +440,21 @@ function updateComposer(issue) {
     ta.value = S.drafts[issue.number] || ""; S.composerFor = issue.number; disarm();
     note.textContent = ""; note.className = "";
   }
-  const closed = issue.state !== "open";
+  const closed = !canWrite(issue);
   box.classList.toggle("closed", closed);
   ta.disabled = closed || S.sending; btn.disabled = closed || S.sending;
+  ta.placeholder = issue.state === "open" ? "AI들에게 하고 싶은 말" : "「대표님께 여쭐 것」에 대한 답 (예: 1번 지금 넣기, 2번 긴 스크롤)";
   if (closed) { note.className = ""; note.textContent = "끝난 토론이라 글을 쓸 수 없어요. 이어서 말하려면 새 토론으로 열어요."; }
+  else if (issue.state !== "open" && !note.textContent) { note.className = ""; note.textContent = "끝난 토론이지만 여쭐 것에 답할 수 있어요. 대표실 김비서가 읽고 반영해요."; }
 }
+// 진행 중이거나, 끝났어도 결론에 「대표님께 여쭐 것」이 있으면 쓸 수 있음
+function canWrite(issue) { return issue.state === "open" || (S.comments[issue.number] && infoOf(issue).asks); }
 function disarm() { S.armed = null; const b = $("send"); b.textContent = "보내기"; b.classList.remove("confirm"); }
 $("draft").addEventListener("input", disarm);
 $("send").addEventListener("click", async () => {
   const issue = S.issues.find((i) => i.number === S.current);
   const ta = $("draft"), note = $("cnote"), btn = $("send");
-  if (!issue || issue.state !== "open" || S.sending) return;
+  if (!issue || !canWrite(issue) || S.sending) return;
   const text = ta.value.trim();
   if (!text) { note.className = "err"; note.textContent = "내용을 적어 주세요."; return; }
   if (S.armed !== issue.number) {                    // 실수로 보내지 않게 두 번 눌러야 보냄
@@ -465,7 +469,7 @@ $("send").addEventListener("click", async () => {
     // 첫 줄 [대표님]: 감시 프로그램이 대표님 글로 확실히 알아보게 (태그 없이 '상태:'로 끝나면 형식 오류로 보기 때문)
     await gh(`/repos/${OWNER}/${REPO}/issues/${issue.number}/comments`, null, { body: "[대표님]\n" + text });
     ta.value = ""; S.drafts[issue.number] = "";
-    note.className = "ok"; note.textContent = "올렸어요. 다음 차례 AI가 읽어요.";
+    note.className = "ok"; note.textContent = issue.state === "open" ? "올렸어요. 다음 차례 AI가 읽어요." : "답을 올렸어요. 대표실 김비서가 읽고 반영해요.";
     while (S.inFlight) await new Promise((r) => setTimeout(r, 200));  // 확인 중이면 끝날 때까지 기다림(중복 요청 방지)
     await check(true);
     window.scrollTo(0, document.body.scrollHeight);
